@@ -1,5 +1,7 @@
 """/setup: legt Kategorien, Kanäle und Rollen an und trägt sie in die Einstellungen ein."""
 
+import asyncio
+
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -96,23 +98,137 @@ async def post_panels(bot) -> None:
             db.kv_set("panels", posted)
 
 
+async def wipe(guild: discord.Guild) -> list[str]:
+    """Löscht alle Kanäle und Rollen, die Discord den Bot löschen lässt. Gibt den Rest zurück."""
+    kept = []
+    # Kategorien zuletzt, damit keine Kanäle lose herumhängen
+    channels = sorted(guild.channels, key=lambda c: isinstance(c, discord.CategoryChannel))
+    for ch in channels:
+        try:
+            await ch.delete(reason="/setup: Server zurücksetzen")
+        except discord.NotFound:
+            pass
+        except discord.HTTPException:  # z. B. Pflichtkanäle eines Community-Servers
+            kept.append(f"#{ch.name}")
+    for r in list(guild.roles):
+        # Eigene Rollen des Bots bleiben, sonst verliert er mittendrin seine Rechte
+        if r.is_default() or r.managed or r in guild.me.roles:
+            continue
+        try:
+            await r.delete(reason="/setup: Server zurücksetzen")
+        except discord.NotFound:
+            pass
+        except discord.HTTPException:
+            kept.append(f"@{r.name}")
+    return kept
+
+
+def forget_ids() -> None:
+    """Gespeicherte Verweise auf Gelöschtes entfernen. Texte, XP und Geburtstage bleiben."""
+    for key, field in settings.FIELDS.items():
+        if field[2] in ("channel", "voice", "category", "role", "roles"):
+            settings.set(key, field[3])
+    for key, empty in (("panels", {}), ("mc_status_message", None), ("birthday_holders", [])):
+        db.kv_set(key, empty)
+    db.run("UPDATE tickets SET open=0")
+    db.run("UPDATE giveaways SET done=1")
+
+
+lock = asyncio.Lock()
+
+
+async def report(user, text: str) -> None:
+    try:
+        await user.send(text[:2000])
+    except discord.HTTPException:
+        util.log.warning("Setup-Ergebnis konnte nicht per DM gesendet werden: %s", text)
+
+
+class WipeModal(discord.ui.Modal, title="ALLES löschen?"):
+    confirm = discord.ui.TextInput(label="Zum Bestätigen Servernamen eintippen", max_length=100)
+
+    def __init__(self, bot, guild: discord.Guild):
+        super().__init__()
+        self.bot = bot
+        self.confirm.placeholder = guild.name[:100]
+
+    async def on_submit(self, interaction: discord.Interaction):
+        guild = interaction.guild
+        if interaction.user.id != guild.owner_id:
+            text = "Nur der Server-Inhaber darf das."
+        elif self.confirm.value.strip() != guild.name.strip():
+            text = "Der Servername stimmt nicht. Nichts wurde gelöscht."
+        elif not guild.me.guild_permissions.administrator:
+            text = "Dafür brauche ich die Berechtigung Administrator. Nichts wurde gelöscht."
+        elif lock.locked():
+            text = "Das läuft bereits."
+        else:
+            text = None
+        if text:
+            await interaction.response.send_message(text, ephemeral=True)
+            return
+        async with lock:
+            # Sofort antworten: der aktuelle Kanal wird gleich gelöscht
+            await interaction.response.send_message(
+                "Ich setze den Server zurück. Du bekommst eine DM, wenn ich fertig bin.", ephemeral=True)
+            try:
+                kept = await wipe(guild)
+                forget_ids()
+                created = await run_setup(guild)
+                await post_panels(self.bot)
+            except Exception:
+                util.log.exception("Zurücksetzen fehlgeschlagen")
+                await report(interaction.user, "❌ Beim Zurücksetzen ist ein Fehler aufgetreten. "
+                                               "Führe /setup erneut aus und wähle „Nur ergänzen“.")
+                return
+            text = f"✅ Fertig. {created} Kanäle/Kategorien neu angelegt."
+            if kept:
+                text += "\nNicht löschbar: " + ", ".join(kept)
+            await report(interaction.user, text)
+
+
+class SetupChoice(discord.ui.View):
+    def __init__(self, bot):
+        super().__init__(timeout=120)
+        self.bot = bot
+
+    @discord.ui.button(label="Nur ergänzen", style=discord.ButtonStyle.success)
+    async def keep(self, interaction: discord.Interaction, _):
+        if lock.locked():
+            await interaction.response.send_message("Das läuft bereits.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        async with lock:
+            try:
+                created = await run_setup(interaction.guild)
+                await post_panels(self.bot)
+            except discord.Forbidden:
+                await interaction.followup.send("Mir fehlen Rechte. Prüfe die Bot-Rolle.")
+                return
+        await interaction.followup.send(f"✅ Fertig ({created} Kanäle/Kategorien neu).")
+
+    @discord.ui.button(label="Alles löschen und neu", style=discord.ButtonStyle.danger)
+    async def reset(self, interaction: discord.Interaction, _):
+        if interaction.user.id != interaction.guild.owner_id:
+            await interaction.response.send_message("Nur der Server-Inhaber darf das.", ephemeral=True)
+            return
+        await interaction.response.send_modal(WipeModal(self.bot, interaction.guild))
+
+
 class Setup(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @app_commands.command(name="setup", description="Richtet Kanäle, Rollen und Panels ein")
+    @app_commands.command(name="setup", description="Server einrichten oder komplett neu aufsetzen")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     async def setup_command(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True)
-        try:
-            created = await run_setup(interaction.guild)
-            await post_panels(self.bot)
-        except discord.Forbidden:
-            await interaction.followup.send("Mir fehlen Rechte. Prüfe die Bot-Rolle und starte neu.")
-            return
-        await interaction.followup.send(f"✅ Fertig ({created} Kanäle/Kategorien neu). "
-                                        "Alles Weitere stellst du im Web-Panel ein.")
+        await interaction.response.send_message(
+            "**Wie soll ich einrichten?**\n"
+            "🟢 **Nur ergänzen:** legt an, was fehlt.\n"
+            "🔴 **Alles löschen und neu:** löscht **alle Kanäle samt Nachrichten und alle Rollen** "
+            "unwiderruflich und baut den Server neu auf.",
+            view=SetupChoice(self.bot), ephemeral=True)
 
 
 async def setup(bot):

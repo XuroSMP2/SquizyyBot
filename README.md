@@ -54,6 +54,9 @@ Teammitgliedern die Rolle **Team** geben. Damit sehen sie Tickets und Team-Kanä
 braucht die Rolle zusätzlich die passenden Discord-Rechte (z. B. *Mitglieder moderieren*).
 
 ## Hinweise
+- `/setup` bietet **Alles löschen und neu** an (nur Server-Inhaber, mit Eingabe des Servernamens).
+  Das entfernt alle Kanäle, Nachrichten und Rollen **unwiderruflich**. Der Bot braucht dafür Administrator.
+  Der Knopf „Jetzt einrichten“ im Panel löscht nichts.
 - Stats-Kanäle und Spielerzahl aktualisieren sich alle 10 Minuten (Discord begrenzt Umbenennungen).
 - Das Panel hat ein gemeinsames Passwort: Wer es kennt, kann den Bot steuern.
 - RCON ist unverschlüsselt. Nutze ein eigenes Passwort und gib den Port nur frei, wenn nötig.
