@@ -19,9 +19,6 @@ CREATE TABLE IF NOT EXISTS giveaways (
     id INTEGER PRIMARY KEY AUTOINCREMENT, channel_id INTEGER, message_id INTEGER, prize TEXT,
     winners INTEGER, ends INTEGER, done INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS entries (giveaway_id INTEGER, user_id INTEGER, PRIMARY KEY (giveaway_id, user_id));
-CREATE TABLE IF NOT EXISTS whitelist (
-    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, mc_name TEXT, status TEXT DEFAULT 'offen',
-    created INTEGER);
 """
 
 _conn: sqlite3.Connection | None = None

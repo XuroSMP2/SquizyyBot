@@ -13,7 +13,7 @@ from aiohttp import web
 from jinja2 import Environment, FileSystemLoader
 
 from .. import db, settings, util
-from ..cogs import birthdays, giveaways, minecraft, setup as setup_cog, tickets
+from ..cogs import birthdays, giveaways, setup as setup_cog, tickets
 from ..cogs.general import rules_embed
 
 HERE = Path(__file__).parent
@@ -21,7 +21,7 @@ jinja = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=True
 jinja.filters["zeit"] = lambda ts: datetime.fromtimestamp(ts, birthdays.TZ).strftime("%d.%m.%Y %H:%M")
 
 SESSION_HOURS = 12
-PAGES = {"rollenverwaltung": "Rollen", "tickets_liste": "Ticket-Liste", "whitelist": "Whitelist",
+PAGES = {"rollenverwaltung": "Rollen", "tickets_liste": "Ticket-Liste",
          "geburtstage_liste": "Geburtstagsliste", "befehle": "Eigene Befehle", "senden": "Nachricht senden",
          "verlosungen": "Verlosungen"}
 
@@ -131,7 +131,6 @@ async def dashboard(request):
     count = lambda sql: db.one(sql)[0]
     cards = {
         "Offene Tickets": count("SELECT COUNT(*) FROM tickets WHERE open=1"),
-        "Whitelist-Anträge": count("SELECT COUNT(*) FROM whitelist WHERE status='offen'"),
         "Geburtstage": count("SELECT COUNT(*) FROM birthdays"),
         "Laufende Verlosungen": count("SELECT COUNT(*) FROM giveaways WHERE done=0"),
     }
@@ -269,17 +268,6 @@ async def tickets_page(request: web.Request):
     return render(request, "tickets_liste.html", rows=rows)
 
 
-async def whitelist_page(request: web.Request):
-    guild = need_guild(request)
-    if request.method == "POST":
-        form = await request.post()
-        result = await minecraft.decide(guild, int(form.get("id", 0)), form.get("do") == "accept")
-        return redirect(request.path, result)
-    rows = [dict(r, user=member_name(guild, r["user_id"]))
-            for r in db.all("SELECT * FROM whitelist ORDER BY status='offen' DESC, id DESC LIMIT 100")]
-    return render(request, "whitelist.html", rows=rows)
-
-
 async def birthdays_page(request: web.Request):
     guild = need_guild(request)
     if request.method == "POST":
@@ -373,7 +361,7 @@ def create_app(bot, password: str) -> web.Application:
     app.router.add_get("/", dashboard)
     app.router.add_route("*", "/einstellungen/{section}", section)
     app.router.add_post("/aktion/{name}", action)
-    handlers = [roles_page, tickets_page, whitelist_page, birthdays_page, commands_page, send_page,
+    handlers = [roles_page, tickets_page, birthdays_page, commands_page, send_page,
                 giveaways_page]
     for name, handler in zip(PAGES, handlers):
         app.router.add_route("*", f"/{name}", handler)

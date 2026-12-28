@@ -34,8 +34,7 @@ PLAN = [
     ("『🎫』Support", "🎫 Support", None, [ch("🎫", "support", "lesen", "ticket_channel")]),
     ("『🎟️』Tickets", "🎟️ Tickets", "ticket_category", []),
     ("『🛠️』Team", "🛠️ Team", None, [
-        ch("📋", "mod-log", "team", "log_channel"),
-        ch("📝", "whitelist-anträge", "team", "mc_review_channel")]),
+        ch("📋", "mod-log", "team", "log_channel")]),
 ]
 
 # Stats: ohne Kategorie, dadurch stehen sie ganz oben
@@ -44,7 +43,6 @@ STATS = ["stat_members_channel", "stat_bots_channel", "stat_boosts_channel", "mc
 ROLES = [  # (Name, früherer Name, Farbe, Einstellung)
     ("🛡️ Team", "Team", 0xE74C3C, None),
     ("🔔 Live-Ping", "Live-Ping", 0x9146FF, "live_role"),
-    ("⛏️ NexoSMP-Spieler", "NexoSMP-Spieler", 0x2ECC71, "mc_player_role"),
     ("🎂 Geburtstagskind", "Geburtstagskind", 0xF1C40F, "birthday_role"),
 ]
 

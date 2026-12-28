@@ -1,8 +1,6 @@
-"""NexoSMP-Bereich: Infos, Live-Status, Whitelist-Anträge (optional mit RCON)."""
+"""NexoSMP-Bereich: Infos und Live-Status."""
 
-import asyncio
 import re
-import struct
 import time
 
 import discord
@@ -10,33 +8,10 @@ from discord import app_commands
 from discord.ext import commands, tasks
 from mcstatus import JavaServer
 
-from .. import db, env, settings, util
+from .. import db, settings, util
 
 # Java-Namen; ein führender Punkt kennzeichnet Bedrock-Spieler (Floodgate).
-# Die strenge Prüfung verhindert auch, dass Befehle in die Konsole geschmuggelt werden.
 MC_NAME = re.compile(r"\.?[A-Za-z0-9_]{3,16}")
-
-
-async def rcon(command: str) -> str:
-    host, password = env.get("RCON_HOST"), env.get("RCON_PASSWORD")
-    reader, writer = await asyncio.wait_for(
-        asyncio.open_connection(host, int(env.get("RCON_PORT") or 25575)), 10)
-
-    async def packet(kind: int, body: str) -> tuple[int, str]:
-        data = struct.pack("<ii", 1, kind) + body.encode() + b"\0\0"
-        writer.write(struct.pack("<i", len(data)) + data)
-        await writer.drain()
-        size = struct.unpack("<i", await reader.readexactly(4))[0]
-        reply = await reader.readexactly(size)
-        return struct.unpack("<i", reply[:4])[0], reply[8:-2].decode(errors="replace")
-
-    try:
-        req_id, _ = await asyncio.wait_for(packet(3, password), 10)
-        if req_id == -1:
-            raise PermissionError("RCON-Passwort falsch")
-        return (await asyncio.wait_for(packet(2, command), 10))[1]
-    finally:
-        writer.close()
 
 
 async def status() -> dict | None:
@@ -86,103 +61,12 @@ def info_embed() -> discord.Embed:
     return e
 
 
-class ApplyModal(discord.ui.Modal, title="Whitelist-Antrag"):
-    mc_name = discord.ui.TextInput(label="Dein Minecraft-Name", min_length=3, max_length=17)
-
-    async def on_submit(self, interaction: discord.Interaction):
-        name = self.mc_name.value.strip()
-        if not MC_NAME.fullmatch(name):
-            await interaction.response.send_message("Das ist kein gültiger Minecraft-Name.", ephemeral=True)
-            return
-        if db.one("SELECT 1 FROM whitelist WHERE user_id=? AND status='offen'", interaction.user.id):
-            await interaction.response.send_message("Dein Antrag wird noch geprüft.", ephemeral=True)
-            return
-        cur = db.run("INSERT INTO whitelist (user_id, mc_name, created) VALUES (?,?,?)",
-                     interaction.user.id, name, int(time.time()))
-        e = util.embed("📝 Whitelist-Antrag", f"{interaction.user.mention}\nMinecraft: `{name}`")
-        e.set_footer(text=f"Antrag #{cur.lastrowid}")
-        if await util.send(interaction.guild, "mc_review_channel", embed=e, view=ReviewView()) is None:
-            db.run("DELETE FROM whitelist WHERE id=?", cur.lastrowid)
-            await interaction.response.send_message("Anträge sind nicht eingerichtet.", ephemeral=True)
-            return
-        await interaction.response.send_message("Antrag eingereicht! ✅", ephemeral=True)
-
-
-class ApplyView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-
-    @discord.ui.button(label="Whitelist beantragen", emoji="⛏️", style=discord.ButtonStyle.success,
-                       custom_id="mc:apply")
-    async def apply(self, interaction: discord.Interaction, _):
-        if not settings.get("mc_whitelist"):
-            await interaction.response.send_message("Anträge sind gerade geschlossen.", ephemeral=True)
-            return
-        await interaction.response.send_modal(ApplyModal())
-
-
-async def decide(guild: discord.Guild, request_id: int, accept: bool) -> str:
-    """Wird von Discord-Knöpfen und vom Panel genutzt."""
-    new = "angenommen" if accept else "abgelehnt"
-    # Atomar, damit zwei Mods denselben Antrag nicht doppelt bearbeiten
-    cur = db.run("UPDATE whitelist SET status=? WHERE id=? AND status='offen'", new, request_id)
-    if cur.rowcount == 0:
-        return "Dieser Antrag wurde schon bearbeitet."
-    row = db.one("SELECT * FROM whitelist WHERE id=?", request_id)
-    note = ""
-    if accept and env.get("RCON_HOST"):
-        try:
-            reply = await rcon(f"whitelist add {row['mc_name']}")
-            note = f" Server: {reply[:200]}"
-        except Exception as error:
-            util.log.warning("RCON fehlgeschlagen: %s", error)
-            note = " ⚠️ RCON fehlgeschlagen, bitte manuell eintragen."
-    elif accept:
-        note = f" Bitte auf dem Server ausführen: `whitelist add {row['mc_name']}`"
-    member = guild.get_member(row["user_id"])
-    if member:
-        r = util.role(guild, "mc_player_role")
-        try:
-            if accept and util.safe_role(r):
-                await member.add_roles(r, reason="Whitelist angenommen")
-            await member.send(f"Dein Whitelist-Antrag für {settings.get('mc_name')} wurde {new}.")
-        except discord.HTTPException:
-            pass  # DMs geschlossen
-    return f"Antrag von `{row['mc_name']}` {new}.{note}"
-
-
-class ReviewView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-
-    async def handle(self, interaction: discord.Interaction, accept: bool):
-        team = set(settings.get("mod_roles"))
-        if not (interaction.user.guild_permissions.manage_roles
-                or any(r.id in team for r in interaction.user.roles)):
-            await interaction.response.send_message("Nur das Team darf das.", ephemeral=True)
-            return
-        await interaction.response.defer()
-        footer = interaction.message.embeds[0].footer.text
-        result = await decide(interaction.guild, int(footer.split("#")[1]), accept)
-        await interaction.message.edit(content=f"{result} ({interaction.user.mention})", view=None)
-
-    @discord.ui.button(label="Annehmen", style=discord.ButtonStyle.success, custom_id="mc:accept")
-    async def accept(self, interaction, _):
-        await self.handle(interaction, True)
-
-    @discord.ui.button(label="Ablehnen", style=discord.ButtonStyle.danger, custom_id="mc:deny")
-    async def deny(self, interaction, _):
-        await self.handle(interaction, False)
-
-
 class Minecraft(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.ticks = 0
 
     async def cog_load(self):
-        self.bot.add_view(ApplyView())
-        self.bot.add_view(ReviewView())
         self.update.start()
 
     async def cog_unload(self):
@@ -202,7 +86,10 @@ class Minecraft(commands.Cog):
 
     async def refresh(self, rename: bool):
         guild = self.bot.guild
-        if not guild or not settings.get("mc_address"):
+        if not guild:
+            return
+        await self.remove_old_button(guild)
+        if not settings.get("mc_address"):
             return
         s = await status()
         if ch := util.channel(guild, "mc_status_channel"):
@@ -220,16 +107,26 @@ class Minecraft(commands.Cog):
             if voice.name != name:
                 await voice.edit(name=name)
 
+    async def remove_old_button(self, guild):
+        """Einmalig: den Whitelist-Knopf aus früher geposteten Infos entfernen."""
+        ch = util.channel(guild, "mc_info_channel")
+        if ch is None or db.kv_get("whitelist_button_removed"):
+            return
+        async for message in ch.history(limit=50):
+            if message.author == guild.me and any(
+                    getattr(c, "custom_id", None) == "mc:apply"
+                    for row in message.components for c in getattr(row, "children", [])):
+                await message.edit(view=None)
+        db.kv_set("whitelist_button_removed", True)
+
     async def post_info(self) -> bool:
-        view = ApplyView() if settings.get("mc_whitelist") else discord.utils.MISSING
-        return bool(await util.send(self.bot.guild, "mc_info_channel", embed=info_embed(), view=view))
+        return bool(await util.send(self.bot.guild, "mc_info_channel", embed=info_embed()))
 
     group = app_commands.Group(name="mc", description="NexoSMP")
 
     @group.command(name="info", description="Infos zum Minecraft-Server")
     async def info(self, interaction: discord.Interaction):
-        view = ApplyView() if settings.get("mc_whitelist") else discord.utils.MISSING
-        await interaction.response.send_message(embed=info_embed(), view=view)
+        await interaction.response.send_message(embed=info_embed())
 
     @group.command(name="status", description="Ist der Server online?")
     async def status_command(self, interaction: discord.Interaction):

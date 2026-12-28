@@ -39,9 +39,6 @@ SECTIONS: dict[str, tuple[str, list[tuple]]] = {
         ("mc_info_channel", "Info-Kanal", "channel", 0),
         ("mc_status_channel", "Live-Status-Kanal", "channel", 0),
         ("mc_voice_channel", "Spielerzahl-Sprachkanal", "voice", 0),
-        ("mc_whitelist", "Whitelist-Anträge aktiv", "bool", True),
-        ("mc_review_channel", "Anträge prüfen in (nur Team!)", "channel", 0),
-        ("mc_player_role", "Rolle nach Annahme", "role", 0),
     ]),
     "tickets": ("Tickets", [
         ("ticket_channel", "Kanal für das Ticket-Panel", "channel", 0),
