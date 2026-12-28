@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block content %}
+<h1>Übersicht{% if guild %} – {{ guild.name }}{% endif %}</h1>
+<div class="grid">{% for name, value in cards.items() %}<div class="card stat"><b>{{ value }}</b>{{ name }}</div>{% endfor %}</div>
+<form method="post" action="/aktion/setup" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Server einrichten</h2>
+  <p>Legt fehlende Kategorien, Kanäle und Rollen an und postet Regeln, SMP-Info, Ticket- und Rollen-Panel. Vorhandenes bleibt.</p>
+  <button>Jetzt einrichten</button>
+</form>
+{% endblock %}

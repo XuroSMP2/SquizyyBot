@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block content %}
+<h1>Verlosungen</h1>
+<form method="post" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Kanal<select name="channel">{% for id, label in channels %}<option value="{{ id }}">{{ label }}</option>{% endfor %}</select></label>
+  <label>Preis<input name="prize" maxlength="200" required></label>
+  <label>Dauer in Minuten<input type="number" name="minutes" value="60" min="1" max="43200" required></label>
+  <label>Gewinner<input type="number" name="winners" value="1" min="1" max="20" required></label>
+  <button>Starten</button>
+</form>
+<table><tr><th>Preis</th><th>Endet</th><th>Teilnehmer</th><th>Status</th></tr>
+{% for r in rows %}<tr><td>{{ r.prize }}</td><td>{{ r.ends|zeit }}</td><td>{{ r.n }}</td><td>{{ 'beendet' if r.done else 'läuft' }}</td></tr>
+{% else %}<tr><td colspan="4">Noch keine.</td></tr>{% endfor %}
+</table>
+{% endblock %}

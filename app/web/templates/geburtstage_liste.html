@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block content %}
+<h1>Geburtstage</h1>
+<form method="post" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Mitglied (Benutzername oder ID)<input name="member" required></label>
+  <label>Tag<input type="number" name="day" min="1" max="31" required></label>
+  <label>Monat<input type="number" name="month" min="1" max="12" required></label>
+  <label>Jahr (optional)<input type="number" name="year"></label>
+  <button>Eintragen</button>
+</form>
+<table><tr><th>Mitglied</th><th>Datum</th><th></th></tr>
+{% for r in rows %}<tr><td>{{ r.user }}</td><td>{{ '%02d.%02d.'|format(r.day, r.month) }}{{ r.year or '' }}</td><td>
+  <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="user" value="{{ r.user_id }}"><button class="danger" name="do" value="delete">Löschen</button></form></td></tr>
+{% else %}<tr><td colspan="3">Noch keine.</td></tr>{% endfor %}
+</table>
+{% endblock %}

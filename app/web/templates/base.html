@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>SquizyyBot Panel</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+{% if logged_in %}
+<nav>
+  <a class="brand" href="/">💜 SquizyyBot</a>
+  <span>Einstellungen</span>
+  {% for key, name in sections.items() %}<a href="/einstellungen/{{ key }}" {% if path == '/einstellungen/' ~ key %}class="active"{% endif %}>{{ name }}</a>{% endfor %}
+  <span>Verwalten</span>
+  {% for key, name in pages.items() %}<a href="/{{ key }}" {% if path == '/' ~ key %}class="active"{% endif %}>{{ name }}</a>{% endfor %}
+  <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">Abmelden</button></form>
+</nav>
+{% endif %}
+<main>
+  {% if flash %}<p class="flash">{{ flash }}</p>{% endif %}
+  {% if logged_in and not guild %}<p class="flash">Der Bot ist noch nicht mit Discord verbunden.</p>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

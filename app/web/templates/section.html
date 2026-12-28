@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block content %}
+<h1>{{ title }}</h1>
+<form method="post" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% for f in rows %}
+    {% if f.type == 'bool' %}
+      <label class="check"><input type="checkbox" name="{{ f.name }}" {% if f.value %}checked{% endif %}> {{ f.label }}</label>
+    {% else %}
+      <label>{{ f.label }}
+      {% if f.type == 'textarea' %}<textarea name="{{ f.name }}" rows="6">{{ f.value }}</textarea>
+      {% elif f.type == 'roles' %}<select name="{{ f.name }}" multiple size="8">
+        {% for id, label in f.options %}<option value="{{ id }}" {% if id in f.value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select><small>Mehrere: Strg bzw. Cmd gedrückt halten.</small>
+      {% elif f.type in ('channel','voice','category','role') %}<select name="{{ f.name }}">
+        <option value="0">– keine Auswahl –</option>
+        {% for id, label in f.options %}<option value="{{ id }}" {% if id == f.value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      {% else %}<input type="{{ 'number' if f.type == 'int' else 'text' }}" name="{{ f.name }}" value="{{ f.value }}">{% endif %}
+      </label>
+    {% endif %}
+  {% endfor %}
+  <button>Speichern</button>
+</form>
+{% for name, label in actions %}
+<form method="post" action="/aktion/{{ name }}" class="inline">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">{{ label }}</button>
+</form>
+{% endfor %}
+{% if actions %}<p><small>Erst speichern, dann posten.</small></p>{% endif %}
+{% endblock %}

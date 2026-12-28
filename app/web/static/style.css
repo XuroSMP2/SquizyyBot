@@ -1,0 +1,28 @@
+*{box-sizing:border-box}
+body{margin:0;display:flex;min-height:100vh;background:#0f0e17;color:#e8e6f0;font:15px/1.5 system-ui,sans-serif}
+nav{width:220px;flex:none;background:#171524;border-right:1px solid #2b2840;padding:16px;display:flex;flex-direction:column;gap:2px}
+nav a{color:#cfcbe0;text-decoration:none;padding:6px 10px;border-radius:8px}
+nav a:hover{background:#221f33}
+nav a.active{background:#9146ff;color:#fff}
+nav .brand{font-weight:700;font-size:18px}
+nav span{margin:14px 10px 4px;font-size:11px;text-transform:uppercase;color:#8d88a8}
+nav form{margin-top:16px}
+main{flex:1;padding:28px;max-width:900px;min-width:0}
+h1{margin-top:0;font-size:24px}h2{font-size:17px;margin-top:0}
+.card{background:#1a1829;border:1px solid #2b2840;border-radius:12px;padding:20px;margin-bottom:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.stat{margin:0}.stat b{display:block;font-size:28px;color:#b98aff}
+label{display:block;margin-bottom:14px;font-weight:600}
+label input:not([type=checkbox]):not([type=color]),label select,label textarea{display:block;width:100%;margin-top:4px;font-weight:400}
+input,select,textarea{background:#0f0e17;color:inherit;border:1px solid #3a3655;border-radius:8px;padding:8px;font:inherit}
+small{color:#8d88a8;font-weight:400}
+button{background:#9146ff;color:#fff;border:0;border-radius:8px;padding:8px 16px;font:inherit;cursor:pointer}
+button.ghost{background:transparent;border:1px solid #4a4570}
+button.danger{background:#b3364a}
+.inline{display:inline-block;margin:0 8px 8px 0}
+.flash{background:#2a2145;border:1px solid #9146ff;border-radius:8px;padding:10px 14px}
+table{width:100%;border-collapse:collapse;background:#1a1829;display:block;overflow-x:auto}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #2b2840;vertical-align:top}
+.login{width:100%;max-width:340px;margin:15vh auto}
+@media(max-width:700px){body{display:block}nav{width:auto;flex-direction:row;flex-wrap:wrap;border:0;border-bottom:1px solid #2b2840}nav span{display:none}main{padding:16px}}
+input[type=color]{display:block;width:64px;height:38px;padding:4px;margin-top:4px}
