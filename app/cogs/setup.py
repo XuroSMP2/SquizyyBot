@@ -7,42 +7,70 @@ from discord import app_commands
 from discord.ext import commands
 
 from .. import db, settings, util
+from . import stats
+from .birthdays import post_panel as post_birthday_panel
 from .general import rules_embed
 
-# Sichtbarkeit: "lesen" = nur Bot schreibt, "chat" = alle schreiben, "team" = nur Team,
-# "stat" = sichtbar, aber nicht betretbar
+# Sichtbarkeit: "lesen" = nur Bot schreibt, "chat"/"voice" = alle, "team" = nur Team
+# Eintrag: (Name, früherer Name, Art, Einstellung). Frühere Namen werden beim Ergänzen umbenannt.
+def ch(emoji, name, kind="chat", key=None, old=None):
+    return (f"『{emoji}』{name}", old or name, kind, key)
+
+
 PLAN = [
-    ("📌 Info", None, [
-        ("willkommen", "lesen", "welcome_channel"), ("regeln", "lesen", "rules_channel"),
-        ("live-ankündigungen", "lesen", "live_channel"), ("rollen", "lesen", "selfrole_channel"),
-        ("geburtstage", "chat", "birthday_channel"), ("vorschläge", "lesen", "suggest_channel")]),
-    ("💬 Community", None, [
-        ("chat", "chat", None), ("clips-und-bilder", "chat", None), ("bot-befehle", "chat", None),
-        ("Lounge", "voice", None), ("Zocken", "voice", None)]),
-    ("⛏️ NexoSMP", None, [
-        ("smp-info", "lesen", "mc_info_channel"), ("smp-ankündigungen", "lesen", None),
-        ("smp-status", "lesen", "mc_status_channel"),
-        ("smp-chat", "chat", None), ("smp-bilder", "chat", None), ("koordinaten", "chat", None),
-        ("SMP Talk", "voice", None), ("⛏️ Online: 0", "stat", "mc_voice_channel")]),
-    ("🎫 Support", None, [("support", "lesen", "ticket_channel")]),
-    ("🎟️ Tickets", "ticket_category", []),
-    ("🛠️ Team", None, [
-        ("mod-log", "team", "log_channel"), ("whitelist-anträge", "team", "mc_review_channel")]),
-    ("📊 Stats", None, [
-        ("👥 Mitglieder", "stat", "stat_members_channel"), ("🤖 Bots", "stat", "stat_bots_channel"),
-        ("💎 Boosts", "stat", "stat_boosts_channel")]),
+    ("『📌』Information", "📌 Info", None, [
+        ch("👋", "willkommen", "lesen", "welcome_channel"), ch("📜", "regeln", "lesen", "rules_channel"),
+        ch("🔴", "live-benachrichtigung", "lesen", "live_channel", "live-ankündigungen"),
+        ch("🎭", "rollen", "lesen", "selfrole_channel"),
+        ch("🎂", "geburtstage", "lesen", "birthday_channel"),
+        ch("💡", "vorschläge", "lesen", "suggest_channel")]),
+    ("『💬』Community", "💬 Community", None, [
+        ch("💬", "chat"), ch("🎬", "clips-und-bilder"), ch("🤖", "bot-befehle"),
+        ch("🔊", "Lounge", "voice"), ch("🎮", "Zocken", "voice")]),
+    ("『⛏️』NexoSMP", "⛏️ NexoSMP", None, [
+        ch("ℹ️", "smp-info", "lesen", "mc_info_channel"), ch("📢", "smp-ankündigungen", "lesen"),
+        ch("📡", "smp-status", "lesen", "mc_status_channel"), ch("⛏️", "smp-chat"),
+        ch("🖼️", "smp-bilder"), ch("📍", "koordinaten"), ch("🔊", "SMP Talk", "voice")]),
+    ("『🎫』Support", "🎫 Support", None, [ch("🎫", "support", "lesen", "ticket_channel")]),
+    ("『🎟️』Tickets", "🎟️ Tickets", "ticket_category", []),
+    ("『🛠️』Team", "🛠️ Team", None, [
+        ch("📋", "mod-log", "team", "log_channel"),
+        ch("📝", "whitelist-anträge", "team", "mc_review_channel")]),
+]
+
+# Stats: ohne Kategorie, dadurch stehen sie ganz oben
+STATS = ["stat_members_channel", "stat_bots_channel", "stat_boosts_channel", "mc_voice_channel"]
+
+ROLES = [  # (Name, früherer Name, Farbe, Einstellung)
+    ("🛡️ Team", "Team", 0xE74C3C, None),
+    ("🔔 Live-Ping", "Live-Ping", 0x9146FF, "live_role"),
+    ("⛏️ NexoSMP-Spieler", "NexoSMP-Spieler", 0x2ECC71, "mc_player_role"),
+    ("🎂 Geburtstagskind", "Geburtstagskind", 0xF1C40F, "birthday_role"),
 ]
 
 
 def by_name(pool, name: str, gone: set[int]):
-    return next((x for x in pool if x.name == name and x.id not in gone), None)
+    """Gerade Gelöschtes kann noch kurz im Cache stehen und darf nicht wiederverwendet werden."""
+    return next((x for x in pool if x.name.lower() == name.lower() and x.id not in gone), None)
 
 
-async def role_for(guild, name: str, key: str | None = None, gone: set[int] = frozenset()) -> discord.Role:
-    current = util.role(guild, key) if key else None
-    r = current or by_name(guild.roles, name, gone)
+async def rename(obj, old: str, new: str) -> None:
+    """Nur unsere früheren Standardnamen umbenennen, selbst gewählte Namen bleiben."""
+    if obj.name.lower() == old.lower() and obj.name != new:
+        try:
+            await obj.edit(name=new)
+        except discord.HTTPException:
+            util.log.warning("Konnte %s nicht umbenennen", obj.name)
+
+
+async def role_for(guild, name, old, color, key, gone) -> discord.Role:
+    r = (util.role(guild, key) if key else None) or by_name(guild.roles, name, gone) \
+        or by_name(guild.roles, old, gone)
     if r is None:
-        r = await guild.create_role(name=name, permissions=discord.Permissions.none())
+        r = await guild.create_role(name=name, color=discord.Color(color),
+                                    permissions=discord.Permissions.none())
+    else:
+        await rename(r, old, name)
     if key:
         settings.set(key, r.id)
     return r
@@ -50,13 +78,13 @@ async def role_for(guild, name: str, key: str | None = None, gone: set[int] = fr
 
 async def run_setup(guild: discord.Guild, gone: set[int] = frozenset()) -> int:
     """Kann mehrfach laufen: Vorhandenes wird wiederverwendet."""
-    team = await role_for(guild, "Team", gone=gone)
+    team = None
+    for name, old, color, key in ROLES:
+        r = await role_for(guild, name, old, color, key, gone)
+        team = team or r
     for key in ("ticket_staff", "mod_roles"):
         if not settings.get(key):
             settings.set(key, [team.id])
-    await role_for(guild, "Live-Ping", "live_role", gone)
-    await role_for(guild, "NexoSMP-Spieler", "mc_player_role", gone)
-    await role_for(guild, "Geburtstagskind", "birthday_role", gone)
     if not settings.get("selfroles"):
         settings.set("selfroles", [settings.get("live_role")])
 
@@ -68,30 +96,60 @@ async def run_setup(guild: discord.Guild, gone: set[int] = frozenset()) -> int:
         "stat": {guild.default_role: P(connect=False), guild.me: me},
         "chat": {}, "voice": {},
     }
-    created = 0
-    for category_name, category_key, channels in PLAN:
+    created = await setup_stats(guild, rights["stat"], gone)
+
+    for category_name, old_category, category_key, channels in PLAN:
         category = (util.channel(guild, category_key) if category_key else None) \
-            or by_name(guild.categories, category_name, gone)
+            or by_name(guild.categories, category_name, gone) \
+            or by_name(guild.categories, old_category, gone)
         if category is None:
             category = await guild.create_category(category_name)
             created += 1
+        else:
+            await rename(category, old_category, category_name)
         if category_key:
             settings.set(category_key, category.id)
-        for name, kind, key in channels:
-            voice = kind in ("voice", "stat")
+        for name, old, kind, key in channels:
+            voice = kind == "voice"
             pool = guild.voice_channels if voice else guild.text_channels
-            ch = (util.channel(guild, key) if key else None) or by_name(pool, name, gone)
-            if ch is None:
+            channel = (util.channel(guild, key) if key else None) or by_name(pool, name, gone) \
+                or by_name(pool, old, gone)
+            if channel is None:
                 make = guild.create_voice_channel if voice else guild.create_text_channel
-                ch = await make(name, category=category, overwrites=rights[kind])
+                channel = await make(name, category=category, overwrites=rights[kind])
                 created += 1
+            else:
+                await rename(channel, old, name)
             if key:
-                settings.set(key, ch.id)
+                settings.set(key, channel.id)
+    return created
+
+
+async def setup_stats(guild, rights, gone: set[int]) -> int:
+    created = 0
+    names = stats.names(guild)
+    for position, key in enumerate(STATS):
+        channel = util.channel(guild, key)
+        if channel is None:  # z. B. nach verlorener Datenbank am Namensanfang wiedererkennen
+            prefix = names[key].split(":")[0]
+            channel = next((c for c in guild.voice_channels
+                            if c.name.startswith(prefix) and c.id not in gone), None)
+        if channel is None:
+            channel = await guild.create_voice_channel(names[key], overwrites=rights, position=position)
+            created += 1
+        else:
+            await channel.edit(category=None, position=position)
+        settings.set(key, channel.id)
+    # Die frühere Stats-Kategorie entfernen, sobald nichts Fremdes mehr darin liegt
+    old = by_name(guild.categories, "📊 Stats", gone)
+    moved = {settings.get(k) for k in STATS}
+    if old and all(c.id in moved for c in old.channels):
+        await old.delete(reason="Stats stehen jetzt ganz oben")
     return created
 
 
 async def post_panels(bot) -> None:
-    """Regeln, SMP-Info, Ticket- und Rollen-Panel posten (je Kanal nur einmal)."""
+    """Regeln, SMP-Info, Ticket-, Rollen- und Geburtstags-Panel posten (je Kanal nur einmal)."""
     posted = db.kv_get("panels", {})
 
     async def rules():
@@ -100,7 +158,8 @@ async def post_panels(bot) -> None:
     for key, post in (("rules_channel", rules),
                       ("mc_info_channel", bot.get_cog("Minecraft").post_info),
                       ("ticket_channel", bot.get_cog("Tickets").post_panel),
-                      ("selfrole_channel", bot.get_cog("Roles").post_panel)):
+                      ("selfrole_channel", bot.get_cog("Roles").post_panel),
+                      ("birthday_channel", lambda: post_birthday_panel(bot.guild))):
         if posted.get(key) != settings.get(key) and await post():
             posted[key] = settings.get(key)
             db.kv_set("panels", posted)

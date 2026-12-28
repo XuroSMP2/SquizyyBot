@@ -216,7 +216,7 @@ class Minecraft(commands.Cog):
                 db.kv_set("mc_status_message", [ch.id, msg.id])
         voice = util.channel(guild, "mc_voice_channel")
         if voice and rename:
-            name = f"⛏️ Online: {s['players']}" if s["online"] else "⛏️ Server offline"
+            name = f"『⛏️』Online: {s['players']}" if s["online"] else "『⛏️』Server offline"
             if voice.name != name:
                 await voice.edit(name=name)
 

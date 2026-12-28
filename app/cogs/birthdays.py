@@ -1,6 +1,7 @@
 """Geburtstage eintragen und automatisch gratulieren."""
 
 import calendar
+import re
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -41,11 +42,68 @@ def save(user_id: int, day: int, month: int, year: int | None) -> str | None:
     return None
 
 
+def parse(text: str) -> tuple[int, int, int | None] | None:
+    """'24.12' oder '24.12.2000' -> (Tag, Monat, Jahr)."""
+    match = re.fullmatch(r"\s*(\d{1,2})\.(\d{1,2})\.?(\d{4})?\s*", text)
+    if not match:
+        return None
+    day, month, year = match.groups()
+    return int(day), int(month), int(year) if year else None
+
+
+def upcoming_embed() -> discord.Embed:
+    ref = today()
+    upcoming = sorted((next_date(r["day"], r["month"], ref), r["user_id"])
+                      for r in db.all("SELECT * FROM birthdays"))[:10]
+    text = "\n".join(f"**{d:%d.%m.}** <@{uid}>" for d, uid in upcoming)
+    return util.embed("🎂 Nächste Geburtstage", text or "Noch keine eingetragen.")
+
+
+class BirthdayModal(discord.ui.Modal, title="Geburtstag eintragen"):
+    value = discord.ui.TextInput(label="Datum (TT.MM. oder TT.MM.JJJJ)", placeholder="24.12.2000",
+                                 min_length=3, max_length=10)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        parsed = parse(self.value.value)
+        if parsed is None:
+            message = "Bitte so eingeben: 24.12. oder 24.12.2000"
+        else:
+            day, month, year = parsed
+            message = save(interaction.user.id, day, month, year) or f"🎂 Gespeichert: {day:02d}.{month:02d}."
+        await interaction.response.send_message(message, ephemeral=True)
+
+
+class BirthdayPanel(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Eintragen", emoji="🎂", style=discord.ButtonStyle.success, custom_id="bday:add")
+    async def add(self, interaction: discord.Interaction, _):
+        await interaction.response.send_modal(BirthdayModal())
+
+    @discord.ui.button(label="Nächste Geburtstage", emoji="📅", style=discord.ButtonStyle.primary,
+                       custom_id="bday:list")
+    async def listing(self, interaction: discord.Interaction, _):
+        await interaction.response.send_message(embed=upcoming_embed(), ephemeral=True)
+
+    @discord.ui.button(label="Löschen", emoji="🗑️", style=discord.ButtonStyle.secondary, custom_id="bday:del")
+    async def remove(self, interaction: discord.Interaction, _):
+        db.run("DELETE FROM birthdays WHERE user_id=?", interaction.user.id)
+        await interaction.response.send_message("Dein Geburtstag ist gelöscht.", ephemeral=True)
+
+
+async def post_panel(guild: discord.Guild) -> bool:
+    e = util.embed("🎂 Geburtstage", "Trag deinen Geburtstag ein. An deinem Tag gratuliert dir die "
+                   "Community und du bekommst eine eigene Rolle.\n\nDas Jahr ist freiwillig.")
+    return bool(await util.send(guild, "birthday_channel", embed=e, view=BirthdayPanel()))
+
+
 class Birthdays(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
     async def cog_load(self):
+        self.bot.add_view(BirthdayPanel())
         self.daily.start()
 
     async def cog_unload(self):
@@ -110,12 +168,7 @@ class Birthdays(commands.Cog):
 
     @group.command(name="liste", description="Die nächsten Geburtstage")
     async def listing(self, interaction: discord.Interaction):
-        ref = today()
-        upcoming = sorted((next_date(r["day"], r["month"], ref), r["user_id"])
-                          for r in db.all("SELECT * FROM birthdays"))[:10]
-        text = "\n".join(f"**{d:%d.%m.}** <@{uid}>" for d, uid in upcoming)
-        await interaction.response.send_message(
-            embed=util.embed("🎂 Nächste Geburtstage", text or "Noch keine eingetragen."))
+        await interaction.response.send_message(embed=upcoming_embed())
 
 
 async def setup(bot):

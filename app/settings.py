@@ -67,11 +67,11 @@ SECTIONS: dict[str, tuple[str, list[tuple]]] = {
     "stats": ("Stats-Kanäle", [
         ("stats_enabled", "Stats aktualisieren", "bool", True),
         ("stat_members_channel", "Kanal: Mitglieder", "voice", 0),
-        ("stat_members_name", "Name ({count})", "text", "👥 Mitglieder: {count}"),
+        ("stat_members_name", "Name ({count})", "text", "『👥』Mitglieder: {count}"),
         ("stat_bots_channel", "Kanal: Bots", "voice", 0),
-        ("stat_bots_name", "Name ({count})", "text", "🤖 Bots: {count}"),
+        ("stat_bots_name", "Name ({count})", "text", "『🤖』Bots: {count}"),
         ("stat_boosts_channel", "Kanal: Boosts", "voice", 0),
-        ("stat_boosts_name", "Name ({count})", "text", "💎 Boosts: {count}"),
+        ("stat_boosts_name", "Name ({count})", "text", "『💎』Boosts: {count}"),
     ]),
     "level": ("Level-System", [
         ("level_enabled", "XP für Nachrichten", "bool", True),

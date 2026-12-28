@@ -6,8 +6,8 @@ Discord-Bot für die Community von xCrazySquizyy, mit NexoSMP-Bereich und Web-Pa
 - **Twitch:** Live-Benachrichtigung mit Ping-Rolle, `/live`, `/twitch`
 - **NexoSMP:** `/mc info`, `/mc status`, `/mc ip`, automatischer Status, Spielerzahl-Kanal, Whitelist-Anträge (optional per RCON)
 - **Tickets:** Auswahlmenü, private Kanäle, Übernehmen, Schließen mit Transkript im Log
-- **Stats-Sprachkanäle:** Mitglieder, Bots, Boosts
-- **Geburtstage:** `/geburtstag eintragen|löschen|liste`, Glückwunsch und Tagesrolle
+- **Stats-Sprachkanäle:** Mitglieder, Bots, Boosts, SMP-Spieler, ohne Kategorie ganz oben
+- **Geburtstage:** Panel mit Buttons und `/geburtstag`, Glückwunsch und Tagesrolle
 - **Rollen:** Auto-Rolle, Rollen-Auswahl, Level-Rollen, Verwaltung im Panel
 - **Level:** `/rang`, `/rangliste`
 - **Moderation:** `/warn`, `/warnungen`, `/timeout`, `/kick`, `/ban`, `/clear`, AutoMod, Logs

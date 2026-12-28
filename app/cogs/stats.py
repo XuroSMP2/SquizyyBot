@@ -5,6 +5,17 @@ from discord.ext import commands, tasks
 from .. import settings, util
 
 
+def names(guild) -> dict[str, str]:
+    """Aktuelle Kanalnamen, Schlüssel = Einstellung des Kanals."""
+    bots = sum(m.bot for m in guild.members)
+    values = {"members": (guild.member_count or 0) - bots, "bots": bots,
+              "boosts": guild.premium_subscription_count or 0}
+    result = {f"stat_{k}_channel": settings.get(f"stat_{k}_name").replace("{count}", str(v))[:100]
+              for k, v in values.items()}
+    result["mc_voice_channel"] = "『⛏️』Online: 0"
+    return result
+
+
 class Stats(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
@@ -20,12 +31,10 @@ class Stats(commands.Cog):
         guild = self.bot.guild
         if not guild or not settings.get("stats_enabled"):
             return
-        bots = sum(m.bot for m in guild.members)
-        values = {"members": guild.member_count - bots, "bots": bots,
-                  "boosts": guild.premium_subscription_count}
-        for key, value in values.items():
-            ch = util.channel(guild, f"stat_{key}_channel")
-            name = settings.get(f"stat_{key}_name").replace("{count}", str(value))[:100]
+        for key, name in names(guild).items():
+            if key == "mc_voice_channel":
+                continue  # aktualisiert das Minecraft-Modul
+            ch = util.channel(guild, key)
             if ch and name and ch.name != name:
                 try:
                     await ch.edit(name=name)

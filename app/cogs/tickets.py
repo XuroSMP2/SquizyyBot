@@ -67,7 +67,7 @@ async def open_ticket(user: discord.Member, kind: str, subject: str) -> str:
                         user.id, kind, subject, int(time.time())).lastrowid
         try:
             ch = await guild.create_text_channel(
-                f"ticket-{number:04d}", category=util.channel(guild, "ticket_category"),
+                f"『🎫』ticket-{number:04d}", category=util.channel(guild, "ticket_category"),
                 overwrites=overwrites, reason=f"Ticket von {user}")
         except discord.HTTPException:
             db.run("DELETE FROM tickets WHERE id=?", number)

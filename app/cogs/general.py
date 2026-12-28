@@ -30,7 +30,10 @@ class General(commands.Cog):
                 .replace("{streamer}", settings.get("streamer_name"))
                 .replace("{server}", member.guild.name))
         if text:
-            await util.send(member.guild, "welcome_channel", text[:2000],
+            e = util.embed("👋 Willkommen!", text)
+            e.set_thumbnail(url=member.display_avatar.url)
+            e.set_footer(text=f"Mitglied #{member.guild.member_count}")
+            await util.send(member.guild, "welcome_channel", member.mention, embed=e,
                             allowed_mentions=discord.AllowedMentions(users=[member]))
 
     @commands.Cog.listener()

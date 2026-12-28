@@ -183,7 +183,8 @@ async def section(request: web.Request):
     rows = [{"name": n, "label": lb, "type": t, "value": settings.get(n), "options": options(guild, t)}
             for n, lb, t, _ in fields]
     actions = {"tickets": [("tickets", "Ticket-Panel posten")], "rollen": [("roles", "Rollen-Panel posten")],
-               "minecraft": [("mc", "SMP-Info posten")], "allgemein": [("rules", "Regeln posten")]}
+               "minecraft": [("mc", "SMP-Info posten")], "allgemein": [("rules", "Regeln posten")],
+               "geburtstage": [("birthdays", "Geburtstags-Panel posten")]}
     return render(request, "section.html", title=title, rows=rows, actions=actions.get(key, []))
 
 
@@ -203,6 +204,8 @@ async def action(request: web.Request):
             back, ok = "/einstellungen/rollen", await bot.get_cog("Roles").post_panel()
         elif name == "mc":
             back, ok = "/einstellungen/minecraft", await bot.get_cog("Minecraft").post_info()
+        elif name == "birthdays":
+            back, ok = "/einstellungen/geburtstage", await birthdays.post_panel(guild)
         elif name == "rules":
             back, ok = "/einstellungen/allgemein", bool(
                 await util.send(guild, "rules_channel", embed=rules_embed()))
