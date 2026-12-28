@@ -16,9 +16,13 @@ PLAN = [
         ("willkommen", "lesen", "welcome_channel"), ("regeln", "lesen", "rules_channel"),
         ("live-ankündigungen", "lesen", "live_channel"), ("rollen", "lesen", "selfrole_channel"),
         ("geburtstage", "chat", "birthday_channel"), ("vorschläge", "lesen", "suggest_channel")]),
+    ("💬 Community", None, [
+        ("chat", "chat", None), ("clips-und-bilder", "chat", None), ("bot-befehle", "chat", None),
+        ("Lounge", "voice", None), ("Zocken", "voice", None)]),
     ("⛏️ NexoSMP", None, [
-        ("smp-info", "lesen", "mc_info_channel"), ("smp-status", "lesen", "mc_status_channel"),
-        ("smp-chat", "chat", None), ("smp-bilder", "chat", None),
+        ("smp-info", "lesen", "mc_info_channel"), ("smp-ankündigungen", "lesen", None),
+        ("smp-status", "lesen", "mc_status_channel"),
+        ("smp-chat", "chat", None), ("smp-bilder", "chat", None), ("koordinaten", "chat", None),
         ("SMP Talk", "voice", None), ("⛏️ Online: 0", "stat", "mc_voice_channel")]),
     ("🎫 Support", None, [("support", "lesen", "ticket_channel")]),
     ("🎟️ Tickets", "ticket_category", []),
@@ -30,9 +34,13 @@ PLAN = [
 ]
 
 
-async def role_for(guild, name: str, key: str | None = None) -> discord.Role:
+def by_name(pool, name: str, gone: set[int]):
+    return next((x for x in pool if x.name == name and x.id not in gone), None)
+
+
+async def role_for(guild, name: str, key: str | None = None, gone: set[int] = frozenset()) -> discord.Role:
     current = util.role(guild, key) if key else None
-    r = current or discord.utils.get(guild.roles, name=name)
+    r = current or by_name(guild.roles, name, gone)
     if r is None:
         r = await guild.create_role(name=name, permissions=discord.Permissions.none())
     if key:
@@ -40,15 +48,15 @@ async def role_for(guild, name: str, key: str | None = None) -> discord.Role:
     return r
 
 
-async def run_setup(guild: discord.Guild) -> int:
+async def run_setup(guild: discord.Guild, gone: set[int] = frozenset()) -> int:
     """Kann mehrfach laufen: Vorhandenes wird wiederverwendet."""
-    team = await role_for(guild, "Team")
+    team = await role_for(guild, "Team", gone=gone)
     for key in ("ticket_staff", "mod_roles"):
         if not settings.get(key):
             settings.set(key, [team.id])
-    await role_for(guild, "Live-Ping", "live_role")
-    await role_for(guild, "NexoSMP-Spieler", "mc_player_role")
-    await role_for(guild, "Geburtstagskind", "birthday_role")
+    await role_for(guild, "Live-Ping", "live_role", gone)
+    await role_for(guild, "NexoSMP-Spieler", "mc_player_role", gone)
+    await role_for(guild, "Geburtstagskind", "birthday_role", gone)
     if not settings.get("selfroles"):
         settings.set("selfroles", [settings.get("live_role")])
 
@@ -63,7 +71,7 @@ async def run_setup(guild: discord.Guild) -> int:
     created = 0
     for category_name, category_key, channels in PLAN:
         category = (util.channel(guild, category_key) if category_key else None) \
-            or discord.utils.get(guild.categories, name=category_name)
+            or by_name(guild.categories, category_name, gone)
         if category is None:
             category = await guild.create_category(category_name)
             created += 1
@@ -72,7 +80,7 @@ async def run_setup(guild: discord.Guild) -> int:
         for name, kind, key in channels:
             voice = kind in ("voice", "stat")
             pool = guild.voice_channels if voice else guild.text_channels
-            ch = (util.channel(guild, key) if key else None) or discord.utils.get(pool, name=name)
+            ch = (util.channel(guild, key) if key else None) or by_name(pool, name, gone)
             if ch is None:
                 make = guild.create_voice_channel if voice else guild.create_text_channel
                 ch = await make(name, category=category, overwrites=rights[kind])
@@ -98,17 +106,30 @@ async def post_panels(bot) -> None:
             db.kv_set("panels", posted)
 
 
-async def wipe(guild: discord.Guild) -> list[str]:
-    """Löscht alle Kanäle und Rollen, die Discord den Bot löschen lässt. Gibt den Rest zurück."""
-    kept = []
+def blocked_roles(guild: discord.Guild) -> list[discord.Role]:
+    """Rollen über dem Bot: Die kann er laut Discord nicht löschen."""
+    return [r for r in guild.roles
+            if not (r.is_default() or r.managed or r in guild.me.roles) and r >= guild.me.top_role]
+
+
+async def wipe(guild: discord.Guild) -> tuple[list[str], set[int], list]:
+    """Löscht alle Kanäle und Rollen. Gibt (nicht Löschbares, gelöschte IDs, Platzhalter) zurück."""
+    kept, gone, placeholders = [], set(), []
+    channels = list(guild.channels)
+    if "COMMUNITY" in guild.features:
+        # Community-Server brauchen Regel- und Update-Kanal: erst auf Platzhalter umhängen
+        rules = await guild.create_text_channel("tmp-regeln")
+        updates = await guild.create_text_channel("tmp-updates")
+        placeholders = [rules, updates]
+        await guild.edit(rules_channel=rules, public_updates_channel=updates)
     # Kategorien zuletzt, damit keine Kanäle lose herumhängen
-    channels = sorted(guild.channels, key=lambda c: isinstance(c, discord.CategoryChannel))
-    for ch in channels:
+    for ch in sorted(channels, key=lambda c: isinstance(c, discord.CategoryChannel)):
         try:
             await ch.delete(reason="/setup: Server zurücksetzen")
+            gone.add(ch.id)
         except discord.NotFound:
-            pass
-        except discord.HTTPException:  # z. B. Pflichtkanäle eines Community-Servers
+            gone.add(ch.id)
+        except discord.HTTPException:
             kept.append(f"#{ch.name}")
     for r in list(guild.roles):
         # Eigene Rollen des Bots bleiben, sonst verliert er mittendrin seine Rechte
@@ -116,11 +137,21 @@ async def wipe(guild: discord.Guild) -> list[str]:
             continue
         try:
             await r.delete(reason="/setup: Server zurücksetzen")
+            gone.add(r.id)
         except discord.NotFound:
-            pass
+            gone.add(r.id)
         except discord.HTTPException:
             kept.append(f"@{r.name}")
-    return kept
+    return kept, gone, placeholders
+
+
+async def replace_placeholders(guild: discord.Guild, placeholders: list) -> None:
+    if not placeholders:
+        return
+    await guild.edit(rules_channel=util.channel(guild, "rules_channel"),
+                     public_updates_channel=util.channel(guild, "log_channel"))
+    for ch in placeholders:
+        await ch.delete()
 
 
 def forget_ids() -> None:
@@ -135,6 +166,7 @@ def forget_ids() -> None:
 
 
 lock = asyncio.Lock()
+SETTLE = 3
 
 
 async def report(user, text: str) -> None:
@@ -172,9 +204,11 @@ class WipeModal(discord.ui.Modal, title="ALLES löschen?"):
             await interaction.response.send_message(
                 "Ich setze den Server zurück. Du bekommst eine DM, wenn ich fertig bin.", ephemeral=True)
             try:
-                kept = await wipe(guild)
+                kept, gone, placeholders = await wipe(guild)
                 forget_ids()
-                created = await run_setup(guild)
+                created = await run_setup(guild, gone)
+                await asyncio.sleep(SETTLE)  # neue Kanäle müssen erst im Cache ankommen
+                await replace_placeholders(guild, placeholders)
                 await post_panels(self.bot)
             except Exception:
                 util.log.exception("Zurücksetzen fehlgeschlagen")
@@ -201,6 +235,7 @@ class SetupChoice(discord.ui.View):
         async with lock:
             try:
                 created = await run_setup(interaction.guild)
+                await asyncio.sleep(SETTLE)
                 await post_panels(self.bot)
             except discord.Forbidden:
                 await interaction.followup.send("Mir fehlen Rechte. Prüfe die Bot-Rolle.")
@@ -223,11 +258,16 @@ class Setup(commands.Cog):
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     async def setup_command(self, interaction: discord.Interaction):
+        warning = ""
+        if blocked := blocked_roles(interaction.guild):
+            names = ", ".join(r.name for r in blocked)[:600]
+            warning = (f"\n\n⚠️ Diese Rollen stehen über mir und bleiben sonst erhalten: **{names}**. "
+                       "Zieh meine Bot-Rolle vorher ganz nach oben.")
         await interaction.response.send_message(
             "**Wie soll ich einrichten?**\n"
             "🟢 **Nur ergänzen:** legt an, was fehlt.\n"
             "🔴 **Alles löschen und neu:** löscht **alle Kanäle samt Nachrichten und alle Rollen** "
-            "unwiderruflich und baut den Server neu auf.",
+            "unwiderruflich und baut den Server neu auf." + warning,
             view=SetupChoice(self.bot), ephemeral=True)
 
 
