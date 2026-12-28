@@ -1,0 +1,23 @@
+{
+  "streamer_name": "xCrazySquizyy",
+  "twitch_login": "xcrazysquizyy",
+  "channels": {
+    "welcome": "willkommen",
+    "rules": "regeln",
+    "live": "live-ankündigungen"
+  },
+  "welcome_message": "Willkommen {user} in der Community von {streamer}! 💜 Schau kurz in {rules}.",
+  "rules": [
+    "Behandle alle respektvoll.",
+    "Kein Spam und keine Eigenwerbung.",
+    "Keine NSFW-, Gewalt- oder Hassinhalte.",
+    "Keine Spoiler ohne Markierung.",
+    "Die Anweisungen der Mods gelten."
+  ],
+  "socials": {
+    "Twitch": "https://www.twitch.tv/xcrazysquizyy",
+    "YouTube": "",
+    "TikTok": "",
+    "Instagram": ""
+  }
+}
