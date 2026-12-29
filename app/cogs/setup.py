@@ -40,8 +40,17 @@ PLAN = [
 # Stats: ohne Kategorie, dadurch stehen sie ganz oben
 STATS = ["stat_members_channel", "stat_bots_channel", "stat_boosts_channel", "mc_voice_channel"]
 
+# Reihenfolge = Rangfolge: Neue Rollen landen jeweils unter den zuvor angelegten
 ROLES = [  # (Name, früherer Name, Farbe, Einstellung)
+    ("👑 Streamer", "Streamer", 0x9146FF, None),
     ("🛡️ Team", "Team", 0xE74C3C, None),
+    ("⚔️ Moderator", "Moderator", 0x00AD03, None),
+    ("✂️ Editor", "Editor", 0x1ABC9C, None),
+    ("💎 VIP", "VIP", 0xE005B9, None),
+    ("🌟 Founder", "Founder", 0xE67E22, None),
+    ("⭐ Subscriber", "Subscriber", 0x8205B4, None),
+    ("🎨 Artist", "Artist", 0x1E69FF, None),
+    ("💜 Follower", "Follower", 0xB98AFF, None),
     ("🔔 Live-Ping", "Live-Ping", 0x9146FF, "live_role"),
     ("🎂 Geburtstagskind", "Geburtstagskind", 0xF1C40F, "birthday_role"),
 ]
@@ -61,11 +70,14 @@ async def rename(obj, old: str, new: str) -> None:
             util.log.warning("Konnte %s nicht umbenennen", obj.name)
 
 
+HOISTED = {"👑 Streamer", "🛡️ Team", "⚔️ Moderator", "💎 VIP", "⭐ Subscriber"}
+
+
 async def role_for(guild, name, old, color, key, gone) -> discord.Role:
     r = (util.role(guild, key) if key else None) or by_name(guild.roles, name, gone) \
         or by_name(guild.roles, old, gone)
     if r is None:
-        r = await guild.create_role(name=name, color=discord.Color(color),
+        r = await guild.create_role(name=name, color=discord.Color(color), hoist=name in HOISTED,
                                     permissions=discord.Permissions.none())
     else:
         await rename(r, old, name)
@@ -76,13 +88,14 @@ async def role_for(guild, name, old, color, key, gone) -> discord.Role:
 
 async def run_setup(guild: discord.Guild, gone: set[int] = frozenset()) -> int:
     """Kann mehrfach laufen: Vorhandenes wird wiederverwendet."""
-    team = None
-    for name, old, color, key in ROLES:
-        r = await role_for(guild, name, old, color, key, gone)
-        team = team or r
+    roles = {old: await role_for(guild, name, old, color, key, gone)
+             for name, old, color, key in ROLES}
+    staff = [roles["Team"].id, roles["Moderator"].id]
     for key in ("ticket_staff", "mod_roles"):
-        if not settings.get(key):
-            settings.set(key, [team.id])
+        current = settings.get(key)
+        # Leer oder noch der alte Standard (nur Team): Moderator dazunehmen
+        if not current or current == staff[:1]:
+            settings.set(key, staff)
     if not settings.get("selfroles"):
         settings.set("selfroles", [settings.get("live_role")])
 
@@ -90,7 +103,8 @@ async def run_setup(guild: discord.Guild, gone: set[int] = frozenset()) -> int:
     me = P(view_channel=True, send_messages=True, embed_links=True, connect=True)
     rights = {
         "lesen": {guild.default_role: P(send_messages=False), guild.me: me},
-        "team": {guild.default_role: P(view_channel=False), team: P(view_channel=True), guild.me: me},
+        "team": {guild.default_role: P(view_channel=False), roles["Team"]: P(view_channel=True),
+                 roles["Moderator"]: P(view_channel=True), guild.me: me},
         "stat": {guild.default_role: P(connect=False), guild.me: me},
         "chat": {}, "voice": {},
     }

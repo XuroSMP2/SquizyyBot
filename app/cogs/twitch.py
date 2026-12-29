@@ -74,6 +74,7 @@ class Twitch(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.api = TwitchAPI(env.get("TWITCH_CLIENT_ID"), env.get("TWITCH_CLIENT_SECRET"))
+        self.status = None  # zuletzt gesetzter Bot-Status
 
     async def cog_load(self):
         if self.api.configured:
@@ -88,15 +89,32 @@ class Twitch(commands.Cog):
     @tasks.loop(seconds=60)
     async def check(self):
         try:
-            if settings.get("twitch_enabled") and self.bot.guild:
-                if stream := await self.api.get_stream(settings.get("twitch_login").lower()):
-                    await self.announce(stream)
+            if not self.bot.guild:
+                return
+            stream = await self.api.get_stream(settings.get("twitch_login").lower())
+            await self.show_status(bool(stream))
+            if stream and settings.get("twitch_enabled"):
+                await self.announce(stream)
         except Exception:
             util.log.exception("Twitch-Abfrage fehlgeschlagen")
 
     @check.before_loop
     async def before(self):
         await self.bot.wait_until_ready()
+
+    async def show_status(self, live: bool):
+        """„Schaut zu: … ist LIVE“, solange der Stream läuft; sonst kein Status."""
+        text = settings.get("live_status").replace("{streamer}", settings.get("streamer_name"))[:128]
+        wanted = text if live else ""
+        if wanted == self.status:
+            return
+        activity = discord.Activity(type=discord.ActivityType.watching, name=wanted) if wanted else None
+        await self.bot.change_presence(activity=activity)
+        self.status = wanted
+
+    @commands.Cog.listener()
+    async def on_ready(self):
+        self.status = None  # nach neuer Verbindung erneut setzen
 
     async def announce(self, stream: dict):
         if db.kv_get("last_stream") == stream["id"]:

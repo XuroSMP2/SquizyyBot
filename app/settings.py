@@ -27,6 +27,7 @@ SECTIONS: dict[str, tuple[str, list[tuple]]] = {
         ("live_channel", "Ankündigungs-Kanal", "channel", 0),
         ("live_role", "Ping-Rolle", "role", 0),
         ("live_message", "Text ({streamer}, {url})", "text", "**{streamer}** ist live! {url}"),
+        ("live_status", "Bot-Status bei Live („Schaut zu:“, {streamer})", "text", "{streamer} ist LIVE 🔴"),
     ]),
     "minecraft": ("NexoSMP", [
         ("mc_name", "Servername", "text", "NexoSMP"),
